@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Читаем стихи вслух</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #1a1a2e;
+    color: #f0f0f0;
+    min-height: 100vh;
+    padding: 20px;
+    line-height: 1.5;
+  }
+  .container {
+    max-width: 700px;
+    margin: 0 auto;
+  }
+  h1 {
+    text-align: center;
+    color: #ffd166;
+    margin-bottom: 20px;
+    font-size: 28px;
+  }
+  .screen { display: none; }
+  .screen.active { display: block; }
+
+  /* Форма входа */
+  .form-group { margin-bottom: 20px; }
+  label {
+    display: block;
+    margin-bottom: 8px;
+    font-size: 18px;
+    color: #ffd166;
+    font-weight: bold;
+  }
+  input[type="text"] {
+    width: 100%;
+    padding: 16px;
+    font-size: 18px;
+    background: #16213e;
+    color: #f0f0f0;
+    border: 3px solid #0f3460;
+    border-radius: 10px;
+  }
+  input[type="text"]:focus {
+    outline: none;
+    border-color: #ffd166;
+  }
+
+  /* Кнопки */
+  button {
+    width: 100%;
+    padding: 18px;
+    font-size: 20px;
+    font-weight: bold;
+    background: #0f3460;
+    color: #ffd166;
+    border: 3px solid #ffd166;
+    border-radius: 10px;
+    cursor: pointer;
+    margin-top: 10px;
+    transition: background 0.2s;
+  }
+  button:hover:not(:disabled) { background: #1a4a8a; }
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  button.recording {
+    background: #c0392b;
+    border-color: #ff6b6b;
+    color: #ffffff;
+    animation: pulse 1.2s infinite;
+  }
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+  }
+
+  /* Блок стихотворения */
+  .poem-box {
+    background: #16213e;
+    border: 3px solid #0f3460;
+    border-radius: 12px;
+    padding: 25px;
+    margin: 20px 0;
+    font-size: 20px;
+    line-height: 1.7;
+    white-space: pre-line;
+  }
+  .poem-title {
+    color: #ffd166;
+    font-weight: bold;
+    margin-bottom: 12px;
+    font-size: 22px;
+  }
+  .poem-author {
+    color: #a0a0c0;
+    font-style: italic;
+    margin-bottom: 15px;
+  }
+
+  .status {
+    text-align: center;
+    padding: 12px;
+    margin: 15px 0;
+    border-radius: 8px;
+    font-size: 17px;
+    font-weight: bold;
+    background: #16213e;
+    border: 2px solid #0f3460;
+    color: #ffd166;
+  }
+  .status.success { background: #1e5631; border-color: #4caf50; color: #ffffff; }
+  .status.error { background: #5c1a1a; border-color: #ff6b6b; color: #ffffff; }
+
+  audio {
+    width: 100%;
+    margin: 15px 0;
+    border-radius: 8px;
+  }
+
+  .error-msg {
+    color: #ff6b6b;
+    font-size: 15px;
+    margin-top: 5px;
+    display: none;
+  }
+  .error-msg.show { display: block; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>🎤 Читаем стихи вслух</h1>
+
+  <!-- Экран 1: Ввод имени -->
+  <div id="screen-login" class="screen active">
+    <div class="form-group">
+      <label for="firstName">Имя *</label>
+      <input type="text" id="firstName" placeholder="Например, Максим">
+      <div class="error-msg" id="errFirst">Пожалуйста, введите имя</div>
+    </div>
+    <div class="form-group">
+      <label for="lastName">Фамилия *</label>
+      <input type="text" id="lastName" placeholder="Например, Иванов">
+      <div class="error-msg" id="errLast">Пожалуйста, введите фамилию</div>
+    </div>
+    <button onclick="startGame()">Начать</button>
+  </div>
+
+  <!-- Экран 2: Запись -->
+  <div id="screen-record" class="screen">
+    <div class="poem-box">
+      <div class="poem-title" id="poemTitle"></div>
+      <div class="poem-author" id="poemAuthor"></div>
+      <div id="poemText"></div>
+    </div>
+
+    <div class="status" id="status">Нажми "Начать запись" и читай стихотворение вслух</div>
+
+    <button id="btnStart" onclick="startRecording()">🎙 Начать запись</button>
+    <button id="btnStop" onclick="stopRecording()" disabled>⏹ Остановить</button>
+    <button id="btnPlay" onclick="playRecording()" disabled>▶ Прослушать</button>
+    <button id="btnSend" onclick="sendRecording()" disabled>📤 Отправить</button>
+
+    <audio id="audioPlayer" controls style="display:none;"></audio>
+  </div>
+</div>
+
+<script>
+// ===== ЗАГЛУШКА: вставь сюда ссылку на свой Google Apps Script =====
+const SCRIPT_URL = "ВСТАВЬ_СЮДА_ССЫЛКУ_НА_СКРИПТ";
+// ====================================================================
+
+// Набор стихотворений из школьной программы
+const poems = [
+  {
+    title: "Игрушки",
+    author: "Агния Барто",
+    text: "Нашу Таню громко зовут —\nНаша Таня уронила в речку мячик.\n«Тише, Танечка, не плачь:\nНе утонет в речке мячик».\n\nС барашками и с кошкой\nСнегурочка в лесу идёт\nИ по дорожке снежной\nНесёт корзинку с ёлкой.\n\nУронили Мишку на пол,\nОторвали Мишке лапу.\nВсё равно его не брошу,\nПотому что он хороший."
+  },
+  {
+    title: "Сказка о рыбаке и рыбке (отрывок)",
+    author: "Александр Пушкин",
+    text: "Жил старик со своею старухой\nУ самого синего моря;\nОни жили в ветхой землянке\nРовно тридцать лет и три года.\nСтарик ловил неводом рыбу,\nСтаруха пряла пряжу.\nРаз он в море закинул невод,\nПришёл невод с одною тиной."
+  },
+  {
+    title: "У лукоморья (отрывок)",
+    author: "Александр Пушкин",
+    text: "У лукоморья дуб зелёный;\nЗлатая цепь на дубе том:\nИ днём и ночью кот учёный\nВсё ходит по цепи кругом;\nИдёт направо — песнь заводит,\nНалево — сказку говорит.\nТам чудеса, там леший бродит,\nРусалка на ветвях сидит."
+  },
+  {
+    title: "Мойдодыр (отрывок)",
+    author: "Корней Чуковский",
+    text: "Кротко, нежно и застенчиво\nЯ сказал ему:\n«Если бы вы умели,\nКак я,\nХодить по дорожке,\nЯ бы вас,\nМойдодыра,\nПоцеловал!»\n\nОдеяло убежало,\nУлетела простыня,\nИ подушка, как лягушка,\nУскакала от меня."
+  },
+  {
+    title: "Воробей",
+    author: "Самуил Маршак",
+    text: "Маленький мальчик\nНашёл птенца\nИ принёс его\nС крыльца.\n\nОн принёс его\nС крыльца\nИ положил\nНа стол.\nА птенец\nСлетел со стола\nИ улетел."
+  },
+  {
+    title: "Зимнее утро",
+    author: "Александр Пушкин",
+    text: "Мороз и солнце; день чудесный!\nЕщё ты дремлешь, друг прелестный —\nПора, красавица, проснись:\nОткрой сомкнуты негой взоры\nНавстречу северной Авроры,\nЗвездою севера явись!"
+  }
+];
+
+let currentPoem = null;
+let mediaRecorder = null;
+let audioChunks = [];
+let audioBlob = null;
+let userName = "";
+let userLastName = "";
+
+function startGame() {
+  const first = document.getElementById("firstName").value.trim();
+  const last = document.getElementById("lastName").value.trim();
+
+  document.getElementById("errFirst").classList.remove("show");
+  document.getElementById("errLast").classList.remove("show");
+
+  let valid = true;
+  if (!first) {
+    document.getElementById("errFirst").classList.add("show");
+    valid = false;
+  }
+  if (!last) {
+    document.getElementById("errLast").classList.add("show");
+    valid = false;
+  }
+  if (!valid) return;
+
+  userName = first;
+  userLastName = last;
+
+  // Случайное стихотворение
+  currentPoem = poems[Math.floor(Math.random() * poems.length)];
+  document.getElementById("poemTitle").textContent = currentPoem.title;
+  document.getElementById("poemAuthor").textContent = currentPoem.author;
+  document.getElementById("poemText").textContent = currentPoem.text;
+
+  document.getElementById("screen-login").classList.remove("active");
+  document.getElementById("screen-record").classList.add("active");
+}
+
+async function startRecording() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioChunks = [];
+    audioBlob = null;
+
+    mediaRecorder = new MediaRecorder(stream, { mimeType: "audio/webm" });
+
+    mediaRecorder.ondataavailable = (e) => {
+      if (e.data.size > 0) audioChunks.push(e.data);
+    };
+
+    mediaRecorder.onstop = () => {
+      audioBlob = new Blob(audioChunks, { type: "audio/webm" });
+      const url = URL.createObjectURL(audioBlob);
+      const player = document.getElementById("audioPlayer");
+      player.src = url;
+      player.style.display = "block";
+
+      document.getElementById("btnPlay").disabled = false;
+      document.getElementById("btnSend").disabled = false;
+      document.getElementById("btnStart").disabled = false;
+      document.getElementById("btnStop").disabled = true;
+
+      const btnStart = document.getElementById("btnStart");
+      btnStart.classList.remove("recording");
+      setStatus("Запись готова. Можешь прослушать или отправить.", "success");
+
+      // Останавливаем микрофон
+      stream.getTracks().forEach(t => t.stop());
+    };
+
+    mediaRecorder.start();
+
+    document.getElementById("btnStart").disabled = true;
+    document.getElementById("btnStop").disabled = false;
+    document.getElementById("btnPlay").disabled = true;
+    document.getElementById("btnSend").disabled = true;
+
+    const btnStart = document.getElementById("btnStart");
+    btnStart.classList.add("recording");
+    setStatus("🔴 Идёт запись... Читай стихотворение вслух!", "");
+  } catch (err) {
+    setStatus("Не удалось получить доступ к микрофону: " + err.message, "error");
+  }
+}
+
+function stopRecording() {
+  if (mediaRecorder && mediaRecorder.state !== "inactive") {
+    mediaRecorder.stop();
+  }
+}
+
+function playRecording() {
+  const player = document.getElementById("audioPlayer");
+  player.play();
+}
+
+function setStatus(text, type) {
+  const s = document.getElementById("status");
+  s.textContent = text;
+  s.className = "status" + (type ? " " + type : "");
+}
+
+async function sendRecording() {
+  if (!audioBlob) {
+    setStatus("Сначала запиши аудио!", "error");
+    return;
+  }
+  if (SCRIPT_URL === "ВСТАВЬ_СЮДА_ССЫЛКУ_НА_СКРИПТ") {
+    setStatus("В коде не указана ссылка на скрипт!", "error");
+    return;
+  }
+
+  setStatus("Отправляю...", "");
+  document.getElementById("btnSend").disabled = true;
+
+  try {
+    // Конвертируем blob в Base64
+    const reader = new FileReader();
+    reader.onloadend = async () => {
+      const base64 = reader.result.split(",")[1];
+      const filename = userLastName + " " + userName + ".webm";
+
+      const payload = {
+        filename: filename,
+        mimeType: "audio/webm",
+        data: base64
+      };
+
+      try {
+        await fetch(SCRIPT_URL, {
+          method: "POST",
+          mode: "no-cors",
+          headers: { "Content-Type": "text/plain;charset=utf-8" },
+          body: JSON.stringify(payload)
+        });
+        setStatus("✅ Готово! Запись отправлена: " + filename, "success");
+      } catch (err) {
+        setStatus("Ошибка отправки: " + err.message, "error");
+        document.getElementById("btnSend").disabled = false;
+      }
+    };
+    reader.readAsDataURL(audioBlob);
+  } catch (err) {
+    setStatus("Ошибка: " + err.message, "error");
+    document.getElementById("btnSend").disabled = false;
+  }
+}
+</script>
+</body>
+</html>
